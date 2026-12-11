@@ -541,8 +541,15 @@ int main(int argc, char* args[])
 			}
 		}
 
-		gui.context.get().ren().rendering_context.get().clear_framebuffer_color();
-		gui.render(gui.context.get().ren().rendering_context.get().initial_matrix);
+		// render only if needed: when the GUI tree has changed (root's dirty flag is set)
+		// or a re-layout is needed; otherwise keep the previously rendered frame intact
+		{
+			const auto& root = gui.get_root();
+			if (root.is_layout_dirty() || root.is_dirty()) {
+				gui.context.get().ren().rendering_context.get().clear_framebuffer_color();
+				gui.render(gui.context.get().ren().rendering_context.get().initial_matrix);
+			}
+		}
 
 		SDL_GL_SwapWindow(window);
 	}
