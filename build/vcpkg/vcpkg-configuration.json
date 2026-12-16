@@ -1,0 +1,44 @@
+{
+  "default-registry": {
+    "kind": "git",
+    "baseline": "93ad765c7b66ab9ce97469ec23a90b15c3a14ee5",
+    "repository": "https://github.com/microsoft/vcpkg"
+  },
+  "registries": [
+    {
+      "kind": "artifact",
+      "location": "https://github.com/microsoft/vcpkg-ce-catalog/archive/refs/heads/main.zip",
+      "name": "microsoft"
+    },
+    {
+      "kind": "git",
+      "repository": "https://github.com/cppfw/vcpkg-repo/",
+      "baseline": "1835f08dc171d09482fe39bf38f2d58ed44febf6",
+      "reference": "main",
+      "packages": [
+        "myci",
+        "utki",
+        "fsif",
+        "r4",
+        "agg",
+        "svgren",
+        "svgdom",
+        "cssom",
+        "mikroxml",
+        "tml",
+        "rasterimage",
+        "veg",
+        "clargs",
+        "nitki",
+        "opros",
+        "tst",
+        "setka",
+        "ruis",
+        "ruis-render-opengl",
+        "ruis-render-opengles",
+        "ruis-render-vulkan",
+        "ruisapp"
+      ]
+    }
+  ]
+}

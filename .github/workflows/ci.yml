@@ -1,0 +1,222 @@
+name: ci
+on:
+  push:
+    branches:
+      - main
+    tags: ['*']
+  pull_request:
+    branches:
+      - main
+jobs:
+##### linux #####
+  linux:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: debian, codename: trixie, image_owner: }
+          - {os: debian, codename: trixie, image_owner: arm64v8/, labels: [ubuntu-24.04-arm]}
+    runs-on: ${{ (matrix.labels == '' && 'ubuntu-latest') || matrix.labels }}
+    container: ${{ matrix.image_owner }}${{ matrix.os }}:${{ matrix.codename }}
+    name: linux - ${{ matrix.image_owner }}${{ matrix.os }}:${{ matrix.codename }}
+    steps:
+      - name: add cppfw deb repo
+        uses: myci-actions/add-deb-repo@main
+        with:
+          repo: deb https://gagis.hopto.org/repo/cppfw/${{ matrix.os }} ${{ matrix.codename }} main
+          repo-name: cppfw
+          keys-asc: https://gagis.hopto.org/repo/cppfw/pubkey.gpg
+          install: git build-essential pkg-config libsdl2-dev libglew-dev libgl-dev prorab libruis-dev libruis-render-opengl-dev libutki-dev libfsif-dev
+      - name: git clone
+        uses: myci-actions/checkout@main
+      - name: build
+        # lint=off: the rel config runs clang-tidy after each compilation by
+        # default, which is not installed in the CI container and is not
+        # needed for a build-only job.
+        run: make config=rel lint=off
+##### macos #####
+  macosx:
+    runs-on: macos-latest
+    steps:
+    - name: workaround python2 and python3 issue when upgrading python
+      run : |
+        rm -rf /usr/local/bin/2to3*
+        rm -rf /usr/local/bin/idle3*
+        rm -rf /usr/local/bin/pydoc3*
+        rm -rf /usr/local/bin/python3
+        rm -rf /usr/local/bin/python3-config
+        rm -rf /usr/local/bin/python3*
+        rm -rf /usr/local/bin/python3*-config
+    - name: git clone
+      uses: myci-actions/checkout@main
+    - name: add cppfw tap
+      run: |
+        brew tap cppfw/tap
+        brew trust cppfw/tap
+        brew update
+    - name: install ci tools
+      run: brew install make cppfw/tap/prorab cppfw/tap/libruis cppfw/tap/libruis-render-opengl sdl2 glew
+    - name: set PATH to use latest make
+      uses: myci-actions/export-env-var@main
+      with: {name: PATH, value: "$HOMEBREW_PREFIX/opt/make/libexec/gnubin:$PATH"}
+    - name: set CFLAGS
+      uses: myci-actions/export-env-var@main
+      with: {name: CFLAGS, value: "-isystem $HOMEBREW_PREFIX/include $CFLAGS"}
+    - name: set CXXFLAGS
+      uses: myci-actions/export-env-var@main
+      with: {name: CXXFLAGS, value: "-isystem $HOMEBREW_PREFIX/include $CXXFLAGS"}
+    - name: set LDFLAGS
+      uses: myci-actions/export-env-var@main
+      with: {name: LDFLAGS, value: "-L $HOMEBREW_PREFIX/lib $LDFLAGS"}
+    - name: build
+      # lint=off: clang-tidy is not installed in the runner and is not needed for a build-only job.
+      run: make --include-dir=$(brew --prefix)/include config=rel lint=off
+##### vcpkg-linux #####
+  vcpkg-linux:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: debian, codename: trixie, image_owner: }
+    runs-on: ubuntu-latest
+    container: ${{ matrix.image_owner }}${{ matrix.os }}:${{ matrix.codename }}
+    name: vcpkg - linux | ${{ matrix.os }}:${{ matrix.codename }}
+    steps:
+      - name: install build tools
+        run: |
+          apt-get --quiet update --yes
+          apt-get --quiet install --yes build-essential cmake bison pkg-config git curl zip unzip tar procps python3-venv
+      - name: install build deps
+        # Several vcpkg ports are built from source and need extra host tools and libraries.
+        # python3-venv: needed by vcpkg-tool-meson (pulled in by the sdl2 dbus feature) and by libsystemd.
+        # autotools: needed by libxcrypt.
+        run: |
+          apt-get --quiet install --yes \
+            libxmu-dev \
+            libxi-dev \
+            libgl-dev \
+            libgles-dev \
+            libglu1-mesa-dev \
+            libgtk-4-dev \
+            libpulse-dev \
+            libltdl-dev \
+            libx11-dev \
+            libwayland-dev \
+            libxkbcommon-dev \
+            autoconf \
+            autoconf-archive \
+            automake \
+            libtool
+      - name: git clone
+        uses: myci-actions/checkout@main
+      - name: install vcpkg
+        run: |
+          git clone https://github.com/microsoft/vcpkg.git vcpkg-installation
+          (cd vcpkg-installation; ./bootstrap-vcpkg.sh)
+      - name: set VCPKG_ROOT
+        uses: myci-actions/export-env-var@main
+        with: {name: VCPKG_ROOT, value: "$(pwd)/vcpkg-installation"}
+      - name: add VCPKG_ROOT to PATH
+        uses: myci-actions/export-env-var@main
+        with: {name: PATH, value: "$PATH:$VCPKG_ROOT"}
+      - name: build
+        run: |
+          cd build/vcpkg
+          cmake .
+          cmake --build . --parallel $(nproc)
+      - name: upload vcpkg logs to artifacts
+        if: always() # even if previous steps fail, this one needs to be run
+        uses: actions/upload-artifact@v7
+        with:
+          name: vcpkg_linux_logs
+          # NOTE: upload only first level buildtrees subdir logs: on windows actions/upload-artifact fails with a stat() EPERM error when traversing too deep into dependency source trees
+          path: |
+            vcpkg-installation/buildtrees/*/*.log
+            vcpkg-installation/buildtrees/*/*.txt
+            build/vcpkg/**/*.log
+          if-no-files-found: warn
+##### vcpkg-windows #####
+  vcpkg-windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: powershell
+    name: vcpkg - windows
+    steps:
+    - name: git clone
+      uses: actions/checkout@v6
+    - name: set VCPKG_ROOT
+      uses: myci-actions/export-env-var-powershell@main
+      # accorging to github actions windows image docs, it should define VCPKG_INSTALLATION_ROOT env var,
+      # but on practice it is not set, so specify vcpkg root path explicitly
+      with: {name: VCPKG_ROOT, value: "C:/vcpkg/"}
+    - name: make local symbolic link to VCPKG installation directory
+      # this is needed at least for actions/upload-artifact to be able to find vcpkg install logs
+      shell: powershell
+      run: New-Item -ItemType SymbolicLink -Path vcpkg-installation -Target $env:VCPKG_ROOT
+    - name: build
+      run: |
+        cd build/vcpkg
+        cmake .
+        cmake --build . --parallel
+    - name: upload vcpkg logs to artifacts
+      if: always() # even if previous steps fail, this one needs to be run
+      uses: actions/upload-artifact@v7
+      with:
+        name: vcpkg_windows_logs
+        # NOTE: upload only first level buildtrees subdir logs: on windows actions/upload-artifact fails with a stat() EPERM error when traversing too deep into dependency source trees
+        path: |
+          vcpkg-installation/buildtrees/*/*.log
+          vcpkg-installation/buildtrees/*/*.txt
+          build/vcpkg/**/*.log
+        if-no-files-found: warn
+##### vcpkg-macos #####
+  vcpkg-macos:
+    runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        config:
+          - Debug
+          - Release
+    name: vcpkg - macos | ${{ matrix.config }}
+    steps:
+    - name: workaround python2 and python3 issue when upgrading python
+      run : |
+        rm -rf /usr/local/bin/2to3*
+        rm -rf /usr/local/bin/idle3*
+        rm -rf /usr/local/bin/pydoc3*
+        rm -rf /usr/local/bin/python3
+        rm -rf /usr/local/bin/python3-config
+        rm -rf /usr/local/bin/python3*
+        rm -rf /usr/local/bin/python3*-config
+    - name: git clone
+      uses: myci-actions/checkout@main
+    - name: install vcpkg
+      run: |
+        git clone https://github.com/microsoft/vcpkg.git vcpkg-installation
+        (cd vcpkg-installation; ./bootstrap-vcpkg.sh)
+    - name: set VCPKG_ROOT
+      uses: myci-actions/export-env-var@main
+      with: {name: VCPKG_ROOT, value: "$(pwd)/vcpkg-installation"}
+    - name: add VCPKG_ROOT to PATH
+      uses: myci-actions/export-env-var@main
+      with: {name: PATH, value: "$PATH:$VCPKG_ROOT"}
+    - name: install ci tools
+      run: brew install cmake
+    - name: build
+      run: |
+        cd build/vcpkg
+        cmake .
+        cmake --build . --parallel --config ${{ matrix.config }}
+    - name: upload vcpkg logs to artifacts
+      if: always() # even if previous steps fail, this one needs to be run
+      uses: actions/upload-artifact@v7
+      with:
+        name: vcpkg_macos_${{ matrix.config }}_logs
+        # NOTE: upload only first level buildtrees subdir logs: on windows actions/upload-artifact fails with a stat() EPERM error when traversing too deep into dependency source trees
+        path: |
+          vcpkg-installation/buildtrees/*/*.log
+          vcpkg-installation/buildtrees/*/*.txt
+          build/vcpkg/**/*.log
+        if-no-files-found: warn
