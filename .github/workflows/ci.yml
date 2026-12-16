@@ -30,4 +30,7 @@ jobs:
       - name: git clone
         uses: myci-actions/checkout@main
       - name: build
-        run: make config=rel
+        # lint=off: the rel config runs clang-tidy after each compilation by
+        # default, which is not installed in the CI container and is not
+        # needed for a build-only job.
+        run: make config=rel lint=off
