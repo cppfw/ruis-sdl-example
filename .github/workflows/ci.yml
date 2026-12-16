@@ -85,9 +85,11 @@ jobs:
       - name: install build tools
         run: |
           apt-get --quiet update --yes
-          apt-get --quiet install --yes build-essential cmake bison pkg-config git curl zip unzip tar procps
+          apt-get --quiet install --yes build-essential cmake bison pkg-config git curl zip unzip tar procps python3-venv
       - name: install build deps
         # Several vcpkg ports are built from source and need extra host tools and libraries.
+        # python3-venv: needed by vcpkg-tool-meson (pulled in by the sdl2 dbus feature) and by libsystemd.
+        # autotools: needed by libxcrypt.
         run: |
           apt-get --quiet install --yes \
             libxmu-dev \
@@ -95,6 +97,9 @@ jobs:
             libgl-dev \
             libgles-dev \
             libglu1-mesa-dev \
+            libgtk-4-dev \
+            libpulse-dev \
+            libltdl-dev \
             libx11-dev \
             libwayland-dev \
             libxkbcommon-dev \
