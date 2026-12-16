@@ -577,10 +577,10 @@ int main(int argc, char* args[])
 
 		// render only if needed: gui::is_dirty() covers both content changes and
 		// re-layouts (invalidate_layout() marks the root dirty);
-		// otherwise keep the previously rendered frame intact
+		// otherwise keep the previously rendered frame intact;
+		// gui::render() clears the color buffer and uses the rendering context's initial matrix
 		if (gui.is_dirty()) {
-			gui.context.get().ren().rendering_context.get().clear_framebuffer_color();
-			gui.render(gui.context.get().ren().rendering_context.get().initial_matrix);
+			gui.render();
 		}
 
 		SDL_GL_SwapWindow(window);
