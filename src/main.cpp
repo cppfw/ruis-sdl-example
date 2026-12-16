@@ -8,6 +8,7 @@
 
 #include <GL/glew.h>
 #include <fsif/native_file.hpp>
+#include <r4/vector.hpp>
 #include <ruis/gui.hpp>
 #include <ruis/render/opengl/context.hpp>
 #include <ruis/render/opengl/factory.hpp>
@@ -295,6 +296,36 @@ ruis::key sdl_scan_code_to_ruis_key(SDL_Scancode sc)
 	return key_map[sc];
 }
 
+/**
+ * @brief A ruis native window backed by an SDL window.
+ * Overrides get_dims() to report the actual SDL window size in physical pixels.
+ * The base class reports zero dimensions, which would make the OpenGL context compute
+ * the GL viewport with a wrong height and render the whole scene off-screen.
+ */
+class sdl_native_window : public ruis::render::native_window
+{
+public:
+	explicit sdl_native_window(SDL_Window* w) :
+		window(w)
+	{}
+
+	r4::vector2<unsigned> get_dims() const noexcept override
+	{
+		int width = 0;
+		int height = 0;
+		SDL_GetWindowSize(
+			this->window, //
+			&width, //
+			&height
+		);
+
+		return {static_cast<unsigned>(width), static_cast<unsigned>(height)};
+	}
+
+private:
+	SDL_Window* window;
+};
+
 } // namespace
 
 int main(int argc, char* args[])
@@ -358,7 +389,10 @@ int main(int argc, char* args[])
 		return 1;
 	}
 
-	auto render_native_window = utki::make_shared<ruis::render::native_window>();
+	// the base ruis::render::native_window reports zero dimensions, which makes the OpenGL
+	// context compute the GL viewport with the wrong height (the scene would be rendered
+	// off-screen, resulting in an empty window); report the actual SDL window size instead
+	auto render_native_window = utki::make_shared<sdl_native_window>(window);
 	auto rendering_factory = utki::make_shared<ruis::render::opengl::factory>(render_native_window);
 	auto rendering_context = utki::make_shared<ruis::render::opengl::context>(render_native_window, rendering_factory);
 
@@ -541,10 +575,20 @@ int main(int argc, char* args[])
 			}
 		}
 
-		gui.context.get().ren().rendering_context.get().clear_framebuffer_color();
-		gui.render(gui.context.get().ren().rendering_context.get().initial_matrix);
+		// render only if needed: gui::is_dirty() covers both content changes and
+		// re-layouts (invalidate_layout() marks the root dirty);
+		// otherwise keep the previously rendered frame intact;
+		// gui::render() clears the color buffer and uses the rendering context's initial matrix
+		const bool rendered = gui.is_dirty();
+		if (rendered) {
+			gui.render();
+		}
 
-		SDL_GL_SwapWindow(window);
+		// swap only if we rendered: the back buffer content is undefined after a swap,
+		// so swapping without rendering would present garbage
+		if (rendered) {
+			SDL_GL_SwapWindow(window);
+		}
 	}
 
 	return 0;
