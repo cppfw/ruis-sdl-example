@@ -8,8 +8,10 @@ this_srcs := $(call prorab-src-dir, src)
 
 ifeq ($(os),windows)
     
-# else ifeq ($(os),macosx)
-#     this_ldlibs += `pkg-config --libs sdl2 glew` -framework OpenGL # -framework Cocoa
+else ifeq ($(os),macosx)
+    this_ldlibs += -lSDL2
+    this_ldlibs += -lGLEW
+    this_ldlibs += -framework OpenGL # -framework Cocoa
 else ifeq ($(os),linux)
     this_ldlibs += -lGLEW
     this_ldlibs += -lGL

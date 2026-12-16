@@ -1,0 +1,6 @@
+{
+    "dependencies": [
+        "ruis-render-opengl",
+        "sdl2"
+    ]
+}
