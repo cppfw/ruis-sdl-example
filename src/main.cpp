@@ -579,11 +579,16 @@ int main(int argc, char* args[])
 		// re-layouts (invalidate_layout() marks the root dirty);
 		// otherwise keep the previously rendered frame intact;
 		// gui::render() clears the color buffer and uses the rendering context's initial matrix
-		if (gui.is_dirty()) {
+		const bool rendered = gui.is_dirty();
+		if (rendered) {
 			gui.render();
 		}
 
-		SDL_GL_SwapWindow(window);
+		// swap only if we rendered: the back buffer content is undefined after a swap,
+		// so swapping without rendering would present garbage
+		if (rendered) {
+			SDL_GL_SwapWindow(window);
+		}
 	}
 
 	return 0;
