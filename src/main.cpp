@@ -539,34 +539,13 @@ int main(int argc, char* args[])
 						);
 					}
 					if (e.type == SDL_KEYDOWN) {
-						struct sdl_unicode_dummy_provider : public ruis::gui::input_string_provider {
-							std::u32string get() const override
-							{
-								return {};
-							}
-						};
-
-						gui.send_character_input(
-							sdl_unicode_dummy_provider(),
-							sdl_scan_code_to_ruis_key(e.key.keysym.scancode)
-						);
+						// key down events carry no character information in SDL,
+						// the text comes via SDL_TEXTINPUT
+						gui.send_character_input({}, sdl_scan_code_to_ruis_key(e.key.keysym.scancode));
 					}
 				} else if (e.type == SDL_TEXTINPUT) {
-					struct sdl_unicode_provider : public ruis::gui::input_string_provider {
-						char* text;
-
-						sdl_unicode_provider(char* text) :
-							text(text)
-						{}
-
-						std::u32string get() const override
-						{
-							return utki::to_utf32(this->text);
-						}
-					} unicode_provider(&e.text.text[0]
-					); // save pointer to text, the ownership of text buffer is not taken!!!
-
-					gui.send_character_input(unicode_provider, ruis::key::unknown);
+					const std::u32string text = utki::to_utf32(e.text.text);
+					gui.send_character_input(text, ruis::key::unknown);
 				} else if (e.type == user_event_type) {
 					// NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast, "the SDL C API has no way to pass a C++ callable through user events")
 					std::unique_ptr<std::function<void()>> f(reinterpret_cast<std::function<void()>*>(e.user.data1));
